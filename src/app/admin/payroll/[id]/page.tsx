@@ -3,9 +3,10 @@ import { redirect } from "next/navigation";
 import { verifyAccessToken } from "@/lib/jwt";
 import { payrollRepository } from "@/repositories/payroll.repository";
 import { connectDB } from "@/lib/db";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, FileCheck2, ShieldCheck, Send, Lock } from "lucide-react";
 import Link from "next/link";
 import { PrintButton } from "@/components/shared/print-button";
+import { PayrollActionBar } from "@/components/shared/payroll-action-bar";
 
 export const revalidate = 0;
 
@@ -25,7 +26,39 @@ export default async function AdminPayslipDetailPage({
     await connectDB();
     const slip = await payrollRepository.findByIdPopulated(id) as any;
 
-    if (!slip || slip.status !== "RELEASED") redirect("/admin/payroll");
+    // Admin may view DRAFT/GENERATED/APPROVED/RELEASED for audit purposes.
+    if (!slip) redirect("/admin/payroll");
+
+    const isLocked = slip.status === "RELEASED";
+    const isDraft = slip.status === "DRAFT";
+
+    // Status banner config — shown on every non-released slip so admin knows
+    // what action to take next and can run it inline.
+    const banner = (() => {
+      if (slip.status === "GENERATED") {
+        return {
+          tone: "amber" as const,
+          icon: FileCheck2,
+          title: "Generated — Awaiting Verification",
+          body: "Review the computed earnings and deductions below. If everything looks correct, approve to advance the slip for release.",
+          actionLabel: "Approve Slip",
+          actionIcon: ShieldCheck,
+          actionType: "APPROVE" as const,
+        };
+      }
+      if (slip.status === "APPROVED") {
+        return {
+          tone: "emerald" as const,
+          icon: ShieldCheck,
+          title: "Approved — Ready for Release",
+          body: "This slip has been verified and is ready to be dispatched to the employee. Once released, it becomes immutable.",
+          actionLabel: "Release to Employee",
+          actionIcon: Send,
+          actionType: "RELEASE" as const,
+        };
+      }
+      return null;
+    })();
 
     const emp = slip.employeeId as any;
     const employeeName = emp?.fullName || "—";
@@ -91,8 +124,46 @@ export default async function AdminPayslipDetailPage({
                     >
                         <ArrowLeft className="h-4 w-4" /> Back to Payroll
                     </Link>
-                    <PrintButton />
+                    <div className="flex items-center gap-2">
+                        {isLocked && (
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/70 rounded-full px-3 py-1.5">
+                                <Lock className="h-3 w-3" /> Locked
+                            </span>
+                        )}
+                        <PrintButton />
+                    </div>
                 </div>
+
+                {/* ── Verification / Release Action Banner ─────────────────────── */}
+                {banner && (
+                    <div className={`w-full max-w-[210mm] mx-auto mb-4 sm:mb-6 rounded-2xl border p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 print:hidden backdrop-blur-sm ${
+                        banner.tone === "amber"
+                            ? "bg-amber-50/70 border-amber-200/70"
+                            : "bg-emerald-50/70 border-emerald-200/70"
+                    }`}>
+                        <div className="flex items-start gap-3">
+                            <div className={`rounded-xl p-2 ${banner.tone === "amber" ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700"}`}>
+                                <banner.icon className="h-4 w-4 stroke-[2]" />
+                            </div>
+                            <div>
+                                <p className={`text-sm font-semibold tracking-tight ${banner.tone === "amber" ? "text-amber-900" : "text-emerald-900"}`}>{banner.title}</p>
+                                <p className={`text-xs mt-0.5 leading-relaxed ${banner.tone === "amber" ? "text-amber-700/90" : "text-emerald-700/90"}`}>{banner.body}</p>
+                            </div>
+                        </div>
+                        <PayrollActionBar
+                            payrollId={slip._id.toString()}
+                            action={banner.actionType}
+                            label={banner.actionLabel}
+                            tone={banner.tone}
+                        />
+                    </div>
+                )}
+
+                {isDraft && (
+                    <div className="w-full max-w-[210mm] mx-auto mb-4 sm:mb-6 rounded-2xl border border-gray-200 bg-white p-4 text-xs text-gray-500 print:hidden">
+                        This slip is in draft state — run the payroll engine to compute its values.
+                    </div>
+                )}
 
                 <div className="overflow-x-auto">
                 <div
@@ -171,7 +242,7 @@ export default async function AdminPayslipDetailPage({
                                     <tbody>
                                         <tr className="border-b border-gray-50">
                                             <td className="py-2">Basic Salary</td>
-                                            <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.grossSalary)}</td>
+                                            <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.basicSalary ?? slip.earnings.grossSalary)}</td>
                                         </tr>
                                         {(slip.earnings.hraAmount ?? 0) > 0 && (
                                             <tr className="border-b border-gray-50">
@@ -179,14 +250,40 @@ export default async function AdminPayslipDetailPage({
                                                 <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.hraAmount)}</td>
                                             </tr>
                                         )}
-                                        <tr className="border-b border-gray-50">
-                                            <td className="py-2">Overtime Pay</td>
-                                            <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.overtimePay)}</td>
-                                        </tr>
-                                        {slip.earnings.bonus > 0 && (
+                                        {(slip.earnings.specialAllowance ?? 0) > 0 && (
+                                            <tr className="border-b border-gray-50">
+                                                <td className="py-2">Special Allowance</td>
+                                                <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.specialAllowance)}</td>
+                                            </tr>
+                                        )}
+                                        {(slip.earnings.performancePay ?? 0) > 0 && (
+                                            <tr className="border-b border-gray-50">
+                                                <td className="py-2">Performance Pay</td>
+                                                <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.performancePay)}</td>
+                                            </tr>
+                                        )}
+                                        {(slip.earnings.bonus ?? 0) > 0 && (
                                             <tr className="border-b border-gray-50">
                                                 <td className="py-2">Bonus</td>
                                                 <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.bonus)}</td>
+                                            </tr>
+                                        )}
+                                        {(slip.earnings.incentives ?? 0) > 0 && (
+                                            <tr className="border-b border-gray-50">
+                                                <td className="py-2">Incentive</td>
+                                                <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.incentives)}</td>
+                                            </tr>
+                                        )}
+                                        {(slip.earnings.otherAllowances ?? 0) > 0 && (
+                                            <tr className="border-b border-gray-50">
+                                                <td className="py-2">Other Allowances</td>
+                                                <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.otherAllowances)}</td>
+                                            </tr>
+                                        )}
+                                        {(slip.earnings.overtimePay ?? 0) > 0 && (
+                                            <tr className="border-b border-gray-50">
+                                                <td className="py-2">Overtime Pay</td>
+                                                <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.overtimePay)}</td>
                                             </tr>
                                         )}
                                         <tr className="bg-gray-50 font-bold text-gray-900">
@@ -201,25 +298,31 @@ export default async function AdminPayslipDetailPage({
                                 <h4 className="text-[10px] font-bold uppercase tracking-wider text-gray-700 pb-1 border-b border-gray-200">Deductions</h4>
                                 <table className="w-full text-xs text-gray-600">
                                     <tbody>
-                                        <tr className="border-b border-gray-50">
-                                            <td className="py-2">Provident Fund (PF)</td>
-                                            <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.deductions.pf || 0)}</td>
-                                        </tr>
-                                        <tr className="border-b border-gray-50">
-                                            <td className="py-2">Income Tax (TDS)</td>
-                                            <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.deductions.tax || 0)}</td>
-                                        </tr>
-                                        <tr className="border-b border-gray-50">
-                                            <td className="py-2">Professional Tax</td>
-                                            <td className="py-2 text-right font-medium text-gray-900">₹200</td>
-                                        </tr>
-                                        {slip.deductions.leaveDeduction > 0 && (
+                                        {(slip.deductions.pf ?? 0) > 0 && (
+                                            <tr className="border-b border-gray-50">
+                                                <td className="py-2">Provident Fund (PF)</td>
+                                                <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.deductions.pf)}</td>
+                                            </tr>
+                                        )}
+                                        {(slip.deductions.tax ?? 0) > 0 && (
+                                            <tr className="border-b border-gray-50">
+                                                <td className="py-2">Income Tax (TDS)</td>
+                                                <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.deductions.tax)}</td>
+                                            </tr>
+                                        )}
+                                        {(slip.deductions.professionalTax ?? 0) > 0 && (
+                                            <tr className="border-b border-gray-50">
+                                                <td className="py-2">Professional Tax</td>
+                                                <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.deductions.professionalTax)}</td>
+                                            </tr>
+                                        )}
+                                        {(slip.deductions.leaveDeduction ?? 0) > 0 && (
                                             <tr className="border-b border-gray-50">
                                                 <td className="py-2">Leave Deduction</td>
                                                 <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.deductions.leaveDeduction)}</td>
                                             </tr>
                                         )}
-                                        {slip.deductions.undertimeDeduction > 0 && (
+                                        {(slip.deductions.undertimeDeduction ?? 0) > 0 && (
                                             <tr className="border-b border-gray-50">
                                                 <td className="py-2">Undertime Deduction</td>
                                                 <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.deductions.undertimeDeduction)}</td>
@@ -227,7 +330,7 @@ export default async function AdminPayslipDetailPage({
                                         )}
                                         <tr className="bg-gray-50 font-bold text-gray-900">
                                             <td className="p-2">Total Deductions</td>
-                                            <td className="p-2 text-right">₹{fmt(slip.deductions.total + 200)}</td>
+                                            <td className="p-2 text-right">₹{fmt(slip.deductions.total)}</td>
                                         </tr>
                                     </tbody>
                                 </table>

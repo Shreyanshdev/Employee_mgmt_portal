@@ -33,6 +33,8 @@ The system is designed for **small-to-mid-size organisations** that need a secur
 - Declare company-wide holidays; all active employees are automatically marked and their salary is not deducted
 - Manage leave requests — approve or reject with an optional remark sent to the employee
 - Configure global payroll parameters: overtime multiplier, PF %, income tax %, maximum free leaves per month, and shift timings
+- Edit timings, daily target hours, or declare single-day holidays for any specific calendar date using the interactive **Working Calendar** dashboard
+- Recalculate employee attendance statuses (PRESENT, HALF_DAY, ABSENT), overtime, and undertime automatically when daily timings are customized or reverted
 - View any released payslip as a print-ready A4 document
 - Monitor real-time KPIs on the admin dashboard: workforce count, attendance rate, monthly payroll outlay, pending approvals
 
@@ -55,8 +57,9 @@ The system is designed for **small-to-mid-size organisations** that need a secur
 | **Onboarding** | Self-registration → Admin review → Activation with salary assignment |
 | **Attendance** | Self check-in/out, overtime/undertime calculation, admin override, auto-absent cron at 22:00 IST |
 | **Holidays** | Admin declares holidays; all employees auto-marked HOLIDAY; fully paid (no deduction) |
+| **Working Calendar** | Admin interactive calendar view, date-specific shift timings/overrides, custom holiday declaration with automatic propagation & revert logic |
 | **Leave Management** | Apply, admin review, approve/reject with remarks, configurable free-leave allowance |
-| **Payroll Engine** | Pro-rated first month, HRA per employee, overtime pay, leave/undertime deductions, PF, TDS |
+| **Payroll Engine** | Pro-rated first month, HRA per employee, overtime pay, half-day deductions (0.5x daily rate), leave/undertime deductions, PF, TDS |
 | **Payroll Workflow** | GENERATED → APPROVED → RELEASED state machine; bulk approve & release |
 | **Payslips** | A4-formatted in-browser payslip with print/download; admin can view any employee's slip |
 | **Notifications** | In-app bell with unread count, mark-read, time-ago; salary release and leave notifications |
@@ -189,6 +192,7 @@ src/
 │   ├── auth/service.ts                 # Login, register, token issue
 │   ├── employee/service.ts             # Profile CRUD, onboarding logic
 │   ├── attendance/service.ts           # Check-in/out, override, monthly ledger
+│   ├── calendar/service.ts             # Calendar grids, overrides, holiday propagation
 │   ├── payroll/service.ts              # Payroll generation, approve, release
 │   ├── dashboard/service.ts            # KPI aggregation for both roles
 │   ├── notification/service.ts         # Create, list, mark-read
@@ -197,6 +201,7 @@ src/
 ├── repositories/
 │   ├── attendance.repository.ts        # Attendance CRUD + aggregations
 │   ├── company.repository.ts           # Company settings + holiday management
+│   ├── custom-day.repository.ts        # CustomDay CRUD operations
 │   ├── employee.repository.ts          # Employee CRUD + findActiveEmployees
 │   ├── notification.repository.ts      # Notification CRUD
 │   ├── payroll.repository.ts           # Payroll CRUD + findByIdPopulated
@@ -209,6 +214,7 @@ src/
 │       ├── Attendance.ts
 │       ├── AuditLog.ts
 │       ├── Company.ts                  # Includes holidays[] array
+│       ├── CustomDay.ts                # Date-specific office timings & holidays
 │       ├── Employee.ts                 # Includes hraEnabled, hraAmount
 │       ├── LeaveRequest.ts
 │       ├── Notification.ts
@@ -290,7 +296,7 @@ Hourly Rate   =  Daily Rate / Total Daily Hours (from company settings)
 
 | Deduction | Formula |
 |---|---|
-| Leave deduction | `(Absent Days + max(0, Leave Days − Free Allowance)) × Daily Rate` |
+| Leave deduction | `(Absent Days + max(0, Leave Days − Free Allowance) + Half-Day Count * 0.5) × Daily Rate` |
 | Undertime deduction | `Undertime Hours × Hourly Rate` |
 | Provident Fund (PF) | `Gross Earned × PF Percentage / 100` |
 | Income Tax (TDS) | `Gross Earned × Tax Percentage / 100` |
@@ -316,7 +322,11 @@ GENERATED  →  APPROVED  →  RELEASED
 
 ```
 Employee checks in          →  Record created: status=PRESENT, checkIn=now
-Employee checks out         →  workHours, overtimeHours, undertimeHours computed
+Employee checks out         →  workHours, overtimeHours, undertimeHours computed;
+                               Status resolved dynamically based on daily target hours:
+                               - PRESENT (>= 100% target hours)
+                               - HALF_DAY (>= 50% and < 100% target hours)
+                               - ABSENT (< 50% target hours)
 No check-in by 22:00 IST   →  Cron job marks status=ABSENT (auto-absent)
 Admin override              →  Any status, any date, with check-in/out times
 Holiday declared by admin   →  All active employees: status=HOLIDAY (fully paid)
@@ -377,6 +387,8 @@ All endpoints return `Response.json()` (Next.js 16 pattern). Authentication is v
 | GET | `/api/payroll` | Admin | List payroll records for a period |
 | POST | `/api/payroll` | Admin | Generate payroll for all employees |
 | POST | `/api/payroll/actions` | Admin | Approve or release a payroll record |
+| GET | `/api/calendar/custom-days` | Admin | Retrieve all overrides and holidays for a given month and year |
+| POST | `/api/calendar/custom-days` | Admin | Create, update (SET), or revert (REVERT) custom daily shift/holiday settings |
 | GET | `/api/holidays` | Admin | List company holidays |
 | POST | `/api/holidays` | Admin | Declare a holiday (marks all employees) |
 | DELETE | `/api/holidays` | Admin | Remove a holiday from the list |

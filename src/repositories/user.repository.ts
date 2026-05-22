@@ -25,11 +25,11 @@ export class UserRepository {
   }
 
   async updateStatus(id: string, status: IUser["status"]) {
-    return User.findByIdAndUpdate(id, { status }, { new: true }).lean();
+    return User.findByIdAndUpdate(id, { status }, { returnDocument: "after" }).lean();
   }
 
   async updatePassword(id: string, hashedPassword: string) {
-    return User.findByIdAndUpdate(id, { password: hashedPassword }, { new: true }).lean();
+    return User.findByIdAndUpdate(id, { password: hashedPassword }, { returnDocument: "after" }).lean();
   }
 
   async findAll(filter: FilterQuery<IUser> = {}) {

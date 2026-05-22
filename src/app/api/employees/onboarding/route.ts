@@ -36,17 +36,27 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { action, employeeProfileId, department, designation, grossSalary, joiningDate, reason } = body;
+    const {
+      action, employeeProfileId,
+      department, designation, employmentType,
+      basicSalary, grossSalary,
+      joiningDate, panNumber, uanNumber,
+      reason,
+    } = body;
 
     if (action === "APPROVE") {
       const approvedEmployee = await approvalService.approveEmployeeOnboarding(session.userId, employeeProfileId, {
         department,
         designation,
+        employmentType,
+        basicSalary,
         grossSalary,
         joiningDate: new Date(joiningDate),
+        panNumber,
+        uanNumber,
       });
       return Response.json({ success: true, data: approvedEmployee }, { status: 200 });
-    } 
+    }
     
     if (action === "REJECT") {
       await approvalService.rejectEmployeeOnboarding(session.userId, employeeProfileId, reason);

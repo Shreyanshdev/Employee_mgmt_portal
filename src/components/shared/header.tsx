@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut, User, Bell, AlertTriangle, Menu, X, CheckCheck, Info, CreditCard, Clock } from "lucide-react";
+import { apiFetch } from "@/lib/api-fetch";
 
 interface HeaderProps {
   user: {
@@ -43,7 +44,7 @@ export function Header({ user, onMenuOpen }: HeaderProps) {
   const fetchNotifications = async () => {
     setNotifLoading(true);
     try {
-      const res = await fetch("/api/notifications?limit=15");
+      const res = await apiFetch("/api/notifications?limit=15");
       if (res.ok) {
         const payload = await res.json();
         const list: Notification[] = payload.items || [];
@@ -78,7 +79,7 @@ export function Header({ user, onMenuOpen }: HeaderProps) {
   };
 
   const markAllRead = async () => {
-    await fetch("/api/notifications", {
+    await apiFetch("/api/notifications", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ markAll: true }),
@@ -88,7 +89,7 @@ export function Header({ user, onMenuOpen }: HeaderProps) {
   };
 
   const markOneRead = async (id: string) => {
-    await fetch("/api/notifications", {
+    await apiFetch("/api/notifications", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ notificationId: id }),
@@ -100,7 +101,7 @@ export function Header({ user, onMenuOpen }: HeaderProps) {
   const handleLogoutExecution = async () => {
     setIsTerminating(true);
     try {
-      const response = await fetch("/api/auth/logout", { method: "POST" });
+      const response = await apiFetch("/api/auth/logout", { method: "POST" });
       if (response.ok) {
         setIsModalOpen(false);
         router.push("/login");

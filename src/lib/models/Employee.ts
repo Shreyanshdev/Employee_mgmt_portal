@@ -2,6 +2,7 @@ import mongoose, { Document, Schema, Types } from "mongoose";
 
 export type EmploymentStatus = "ACTIVE" | "ON_LEAVE" | "SUSPENDED" | "TERMINATED";
 export type Gender = "MALE" | "FEMALE" | "OTHER";
+export type EmploymentType = "FULL_TIME" | "PART_TIME" | "CONTRACT" | "INTERN";
 
 export interface IBankInfo {
   accountHolderName: string;
@@ -38,10 +39,21 @@ export interface IEmployee extends Document {
   officialDesignation?: string;
   joiningDate?: Date;
   employmentStatus?: EmploymentStatus;
+  employmentType?: EmploymentType;
   grossSalary?: number;
+  basicSalary?: number;
   leavePolicyId?: Types.ObjectId;
   workingHoursPolicyId?: Types.ObjectId;
   overtimeMultiplier?: number;
+
+  // Salary components (editable by admin)
+  specialAllowance?: number;
+  performancePay?: number;
+  bonus?: number;
+  incentive?: number;
+  otherAllowances?: number;
+  pfEnabled?: boolean;
+  uanNumber?: string;
 
   // Desired (submitted by Employee)
   desiredDepartment?: string;
@@ -91,10 +103,21 @@ const EmployeeSchema = new Schema<IEmployee>(
     officialDesignation: { type: String },
     joiningDate: { type: Date },
     employmentStatus: { type: String, enum: ["ACTIVE", "ON_LEAVE", "SUSPENDED", "TERMINATED"] },
+    employmentType: { type: String, enum: ["FULL_TIME", "PART_TIME", "CONTRACT", "INTERN"], default: "FULL_TIME" },
     grossSalary: { type: Number, min: 0 },
+    basicSalary: { type: Number, min: 0 },
     leavePolicyId: { type: Schema.Types.ObjectId, ref: "LeavePolicy" },
     workingHoursPolicyId: { type: Schema.Types.ObjectId, ref: "WorkingHoursPolicy" },
     overtimeMultiplier: { type: Number, default: 1.5 },
+
+    // Salary components
+    specialAllowance: { type: Number, default: 0, min: 0 },
+    performancePay: { type: Number, default: 0, min: 0 },
+    bonus: { type: Number, default: 0, min: 0 },
+    incentive: { type: Number, default: 0, min: 0 },
+    otherAllowances: { type: Number, default: 0, min: 0 },
+    pfEnabled: { type: Boolean, default: true },
+    uanNumber: { type: String },
 
     // Desired
     desiredDepartment: { type: String },

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogIn, LogOut, CheckCircle, Clock, AlertCircle } from "lucide-react";
+import { apiFetch } from "@/lib/api-fetch";
 
 interface ClockWidgetProps {
   initialStatus: {
@@ -34,7 +35,7 @@ export function ClockWidget({ initialStatus }: ClockWidgetProps) {
     setMessage(null);
 
     try {
-      const response = await fetch(`/api/attendance/${actionType}`, {
+      const response = await apiFetch(`/api/attendance/${actionType}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
       });

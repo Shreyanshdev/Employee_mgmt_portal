@@ -3,6 +3,7 @@ import { companyRepository } from "@/repositories/company.repository";
 import { employeeRepository } from "@/repositories/employee.repository";
 import { auditRepository } from "@/repositories/audit.repository";
 import { payrollRepository } from "@/repositories/payroll.repository";
+import { customDayRepository } from "@/repositories/custom-day.repository";
 import { startOfDay, differenceInMinutes, parse, format } from "date-fns";
 
 export class AttendanceService {
@@ -11,6 +12,85 @@ export class AttendanceService {
    */
   private convertMinutesToHours(minutes: number): number {
     return parseFloat((minutes / 60).toFixed(2));
+  }
+
+  /**
+   * Resolves the shift policy and working window parameters for a specific date.
+   */
+  async getShiftPolicyForDate(date: Date) {
+    const day = startOfDay(new Date(date));
+    const customDay = await customDayRepository.findByDate(day);
+    if (customDay) {
+      return {
+        officeStartTime: customDay.officeStartTime || "09:00",
+        officeEndTime: customDay.officeEndTime || "18:00",
+        totalDailyHours: customDay.totalDailyHours ?? 9,
+        isHoliday: customDay.isHoliday,
+        holidayName: customDay.holidayName,
+      };
+    }
+
+    const companySettings = await companyRepository.get();
+    const dayStr = day.getTime();
+    const holiday = companySettings?.holidays?.find(
+      (h: any) => startOfDay(new Date(h.date)).getTime() === dayStr
+    );
+    if (holiday) {
+      return {
+        officeStartTime: companySettings?.workingHoursPolicy?.officeStartTime || "09:00",
+        officeEndTime: companySettings?.workingHoursPolicy?.officeEndTime || "18:00",
+        totalDailyHours: companySettings?.workingHoursPolicy?.totalDailyHours || 9,
+        isHoliday: true,
+        holidayName: holiday.name,
+      };
+    }
+
+    return {
+      officeStartTime: companySettings?.workingHoursPolicy?.officeStartTime || "09:00",
+      officeEndTime: companySettings?.workingHoursPolicy?.officeEndTime || "18:00",
+      totalDailyHours: companySettings?.workingHoursPolicy?.totalDailyHours || 9,
+      isHoliday: false,
+    };
+  }
+
+  /**
+   * Recalculates overtime, undertime, work hours and status for all employee attendance records
+   * on a given date based on a new target daily hours policy limit.
+   */
+  async recalculateAttendanceForDate(date: Date, targetDailyHours: number) {
+    const day = startOfDay(new Date(date));
+    const records = await attendanceRepository.findByDate(day);
+    for (const record of records) {
+      if (record.checkIn && record.checkOut) {
+        const checkInTime = new Date(record.checkIn);
+        const checkOutTime = new Date(record.checkOut);
+        const totalWorkMinutes = differenceInMinutes(checkOutTime, checkInTime);
+        const totalWorkHours = this.convertMinutesToHours(totalWorkMinutes);
+
+        let overtimeHours = 0;
+        let undertimeHours = 0;
+
+        if (totalWorkHours > targetDailyHours) {
+          overtimeHours = parseFloat((totalWorkHours - targetDailyHours).toFixed(2));
+        } else if (totalWorkHours < targetDailyHours) {
+          undertimeHours = parseFloat((targetDailyHours - totalWorkHours).toFixed(2));
+        }
+
+        let status: "PRESENT" | "HALF_DAY" | "ABSENT" = "PRESENT";
+        if (totalWorkHours < targetDailyHours * 0.5) {
+          status = "ABSENT";
+        } else if (totalWorkHours < targetDailyHours) {
+          status = "HALF_DAY";
+        }
+
+        await attendanceRepository.update(record._id.toString(), {
+          workHours: totalWorkHours,
+          overtimeHours,
+          undertimeHours,
+          status,
+        });
+      }
+    }
   }
 
   /**
@@ -78,8 +158,8 @@ export class AttendanceService {
     }
 
     // Retrieve active business operation parameters to benchmark work duration
-    const companySettings = await companyRepository.get();
-    const targetDailyHours = companySettings?.workingHoursPolicy?.totalDailyHours || 9;
+    const policy = await this.getShiftPolicyForDate(today);
+    const targetDailyHours = policy.totalDailyHours;
 
     const checkInTime = new Date(attendance.checkIn);
     const totalWorkMinutes = differenceInMinutes(today, checkInTime);
@@ -94,11 +174,20 @@ export class AttendanceService {
       undertimeHours = parseFloat((targetDailyHours - totalWorkHours).toFixed(2));
     }
 
+    // Determine status based on the working window
+    let status: "PRESENT" | "HALF_DAY" | "ABSENT" = "PRESENT";
+    if (totalWorkHours < targetDailyHours * 0.5) {
+      status = "ABSENT";
+    } else if (totalWorkHours < targetDailyHours) {
+      status = "HALF_DAY";
+    }
+
     const updatedData = {
       checkOut: today,
       workHours: totalWorkHours,
       overtimeHours,
       undertimeHours,
+      status,
     };
 
     const updatedRecord = await attendanceRepository.update(attendance._id.toString(), updatedData);
@@ -137,8 +226,8 @@ export class AttendanceService {
     let undertimeHours = 0;
 
     if (payload.status === "PRESENT" || payload.status === "HALF_DAY") {
-      const companySettings = await companyRepository.get();
-      const targetDailyHours = companySettings?.workingHoursPolicy?.totalDailyHours || 9;
+      const policy = await this.getShiftPolicyForDate(payload.date);
+      const targetDailyHours = policy.totalDailyHours;
 
       if (payload.checkIn) {
         checkInDate = parse(payload.checkIn, "HH:mm", baseDate);

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { Search, ShieldAlert, Clock, User, CheckCircle, FileText } from "lucide-react";
+import { apiFetch } from "@/lib/api-fetch";
 
 interface Employee {
   _id: string;
@@ -32,7 +33,7 @@ export default function AdminAttendancePage() {
   const fetchEmployees = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/employees?limit=100");
+      const res = await apiFetch("/api/employees?limit=100");
       const payload = await res.json();
       if (res.ok) {
         setEmployees(payload.records || []);
@@ -66,7 +67,7 @@ export default function AdminAttendancePage() {
     setSuccessMessage(null);
 
     try {
-      const res = await fetch("/api/attendance/override", {
+      const res = await apiFetch("/api/attendance/override", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

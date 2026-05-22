@@ -29,6 +29,20 @@ export interface ICompany extends Document {
   taxPercentage: number;
   maxLeavesPerMonth: number;
 
+  // Global payroll toggles & rates
+  pfEnabled: boolean;
+  employerPfPercentage: number;
+  professionalTaxEnabled: boolean;
+  professionalTaxAmount: number;
+  overtimeEnabled: boolean;
+  overtimeRateType: "PER_HOUR" | "PER_DAY" | "FIXED";
+  defaultOvertimeRate: number;
+  defaultWorkingDays: number;
+  basicSalaryPercentage: number;
+  hraEnabled: boolean;
+  hraPercentage: number;
+  autoSalaryCalculation: boolean;
+
   // Working hours
   workingHoursPolicy: IWorkingHoursPolicy;
 
@@ -67,6 +81,20 @@ const CompanySchema = new Schema<ICompany>(
     pfPercentage: { type: Number, default: 12 },
     taxPercentage: { type: Number, default: 10 },
     maxLeavesPerMonth: { type: Number, default: 2 },
+
+    // Global payroll toggles & rates
+    pfEnabled: { type: Boolean, default: true },
+    employerPfPercentage: { type: Number, default: 12 },
+    professionalTaxEnabled: { type: Boolean, default: true },
+    professionalTaxAmount: { type: Number, default: 200 },
+    overtimeEnabled: { type: Boolean, default: true },
+    overtimeRateType: { type: String, enum: ["PER_HOUR", "PER_DAY", "FIXED"], default: "PER_HOUR" },
+    defaultOvertimeRate: { type: Number, default: 200 },
+    defaultWorkingDays: { type: Number, default: 26 },
+    basicSalaryPercentage: { type: Number, default: 40 },
+    hraEnabled: { type: Boolean, default: true },
+    hraPercentage: { type: Number, default: 50 },
+    autoSalaryCalculation: { type: Boolean, default: true },
 
     workingHoursPolicy: { type: WorkingHoursPolicySchema, default: () => ({}) },
     holidays: { type: [HolidaySchema], default: [] },

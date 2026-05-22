@@ -42,11 +42,11 @@ export class PayrollRepository {
   }
 
   async update(id: string, data: UpdateQuery<IPayroll>) {
-    return Payroll.findByIdAndUpdate(id, data, { new: true }).lean();
+    return Payroll.findByIdAndUpdate(id, data, { returnDocument: "after" }).lean();
   }
 
   async updateStatus(id: string, status: PayrollStatus, meta?: Partial<IPayroll>) {
-    return Payroll.findByIdAndUpdate(id, { status, ...meta }, { new: true }).lean();
+    return Payroll.findByIdAndUpdate(id, { status, ...meta }, { returnDocument: "after" }).lean();
   }
 
   async findByMonthYear(month: number, year: number, status?: PayrollStatus) {
@@ -78,7 +78,7 @@ export class PayrollRepository {
     return Payroll.findOneAndUpdate(
       { employeeId: new Types.ObjectId(employeeId), month, year },
       { ...data, employeeId: new Types.ObjectId(employeeId), month, year },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     ).lean();
   }
 }

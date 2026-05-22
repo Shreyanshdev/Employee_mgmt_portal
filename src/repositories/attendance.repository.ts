@@ -31,14 +31,14 @@ export class AttendanceRepository {
   }
 
   async update(id: string, data: UpdateQuery<IAttendance>) {
-    return Attendance.findByIdAndUpdate(id, data, { new: true }).lean();
+    return Attendance.findByIdAndUpdate(id, data, { returnDocument: "after" }).lean();
   }
 
   async upsert(employeeId: string, date: Date, data: Partial<IAttendance>) {
     return Attendance.findOneAndUpdate(
       { employeeId: new Types.ObjectId(employeeId), date: startOfDay(date) },
       { ...data, employeeId: new Types.ObjectId(employeeId), date: startOfDay(date) },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     ).lean();
   }
 
@@ -70,6 +70,12 @@ export class AttendanceRepository {
     ]);
   }
 
+  async findByDate(date: Date) {
+    return Attendance.find({
+      date: { $gte: startOfDay(date), $lte: endOfDay(date) },
+    }).lean();
+  }
+
   async getTodayAttendance(date: Date) {
     return Attendance.aggregate([
       {
@@ -82,6 +88,10 @@ export class AttendanceRepository {
         },
       },
     ]);
+  }
+
+  async deleteHolidayRecordsForDate(date: Date) {
+    return Attendance.deleteMany({ date: startOfDay(date), status: "HOLIDAY" });
   }
 
   async bulkUpsert(records: Array<Partial<IAttendance>>) {

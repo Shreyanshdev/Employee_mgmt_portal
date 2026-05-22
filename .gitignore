@@ -43,4 +43,14 @@ next-env.d.ts
 CLAUDE.md
 AGENTS.md
 .claudeignore
-.claudeignore
+
+# AI / Agent configurations and outputs
+.gemini/
+.gemini*
+.copilot*
+.cursor/
+.cursor*
+.cursorrules
+.claudefile
+.clauderules
+

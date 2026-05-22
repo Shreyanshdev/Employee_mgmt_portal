@@ -18,7 +18,7 @@ export class NotificationRepository {
     return Notification.findOneAndUpdate(
       { _id: id, userId: new Types.ObjectId(userId) },
       { isRead: true },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
   }
 

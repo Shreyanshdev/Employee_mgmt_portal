@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { Phone, MapPin, ShieldAlert, Landmark, Save, CheckCircle2, AlertCircle } from "lucide-react";
+import { apiFetch } from "@/lib/api-fetch";
 
 export default function EmployeeProfilePage() {
   const [isLoading, setIsLoading] = useState(false);
@@ -19,7 +20,7 @@ export default function EmployeeProfilePage() {
   const fetchProfile = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/employees/profile");
+      const res = await apiFetch("/api/employees/profile");
       if (res.ok) {
         const payload = await res.json();
         if (payload.data) {
@@ -58,7 +59,7 @@ export default function EmployeeProfilePage() {
     setFeedback(null);
 
     try {
-      const res = await fetch("/api/employees/profile", {
+      const res = await apiFetch("/api/employees/profile", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),

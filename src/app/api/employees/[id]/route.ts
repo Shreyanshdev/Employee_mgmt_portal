@@ -4,6 +4,17 @@ import { connectDB } from "@/lib/db";
 import { verifyAccessToken } from "@/lib/jwt";
 import { employeeRepository } from "@/repositories/employee.repository";
 
+const NUMBER_FIELDS = [
+  "grossSalary", "basicSalary", "hraAmount",
+  "specialAllowance", "performancePay", "bonus", "incentive", "otherAllowances",
+  "overtimeMultiplier",
+];
+const BOOLEAN_FIELDS = ["hraEnabled", "pfEnabled"];
+const STRING_FIELDS = [
+  "department", "designation", "officialDepartment", "officialDesignation",
+  "employmentType", "employmentStatus", "panNumber", "uanNumber", "joiningDate",
+];
+
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -22,8 +33,16 @@ export async function PATCH(
     const body = await request.json();
 
     const allowed: Record<string, unknown> = {};
-    if (typeof body.hraEnabled === "boolean") allowed.hraEnabled = body.hraEnabled;
-    if (typeof body.hraAmount === "number") allowed.hraAmount = body.hraAmount;
+
+    for (const key of NUMBER_FIELDS) {
+      if (typeof body[key] === "number") allowed[key] = body[key];
+    }
+    for (const key of BOOLEAN_FIELDS) {
+      if (typeof body[key] === "boolean") allowed[key] = body[key];
+    }
+    for (const key of STRING_FIELDS) {
+      if (typeof body[key] === "string") allowed[key] = body[key];
+    }
 
     if (Object.keys(allowed).length === 0) {
       return Response.json({ error: "No valid fields to update" }, { status: 400 });
@@ -33,7 +52,7 @@ export async function PATCH(
     if (!updated) return Response.json({ error: "Employee not found" }, { status: 404 });
 
     return Response.json({ success: true, data: updated }, { status: 200 });
-  } catch (error: any) {
-    return Response.json({ error: error.message }, { status: 400 });
+  } catch (error: unknown) {
+    return Response.json({ error: (error as Error).message }, { status: 400 });
   }
 }

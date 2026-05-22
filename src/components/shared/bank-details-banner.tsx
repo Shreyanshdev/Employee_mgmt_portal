@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Landmark, X, ArrowRight } from "lucide-react";
+import { apiFetch } from "@/lib/api-fetch";
 
 export function BankDetailsBanner() {
   const router = useRouter();
@@ -13,7 +14,7 @@ export function BankDetailsBanner() {
     // Only check once per session
     if (sessionStorage.getItem("bankBannerDismissed")) return;
 
-    fetch("/api/employees/profile")
+    apiFetch("/api/employees/profile")
       .then(r => r.json())
       .then(payload => {
         const bank = payload.data?.bankInfo;

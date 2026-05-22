@@ -191,7 +191,7 @@ export default async function PayslipDetailPage({
                                     <tbody>
                                         <tr className="border-b border-gray-50">
                                             <td className="py-2">Basic Salary</td>
-                                            <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.grossSalary)}</td>
+                                            <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.basicSalary ?? slip.earnings.grossSalary)}</td>
                                         </tr>
                                         {(slip.earnings.hraAmount ?? 0) > 0 && (
                                             <tr className="border-b border-gray-50">
@@ -199,14 +199,40 @@ export default async function PayslipDetailPage({
                                                 <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.hraAmount)}</td>
                                             </tr>
                                         )}
-                                        <tr className="border-b border-gray-50">
-                                            <td className="py-2">Overtime Pay</td>
-                                            <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.overtimePay)}</td>
-                                        </tr>
-                                        {slip.earnings.bonus > 0 && (
+                                        {(slip.earnings.specialAllowance ?? 0) > 0 && (
+                                            <tr className="border-b border-gray-50">
+                                                <td className="py-2">Special Allowance</td>
+                                                <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.specialAllowance)}</td>
+                                            </tr>
+                                        )}
+                                        {(slip.earnings.performancePay ?? 0) > 0 && (
+                                            <tr className="border-b border-gray-50">
+                                                <td className="py-2">Performance Pay</td>
+                                                <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.performancePay)}</td>
+                                            </tr>
+                                        )}
+                                        {(slip.earnings.bonus ?? 0) > 0 && (
                                             <tr className="border-b border-gray-50">
                                                 <td className="py-2">Bonus</td>
                                                 <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.bonus)}</td>
+                                            </tr>
+                                        )}
+                                        {(slip.earnings.incentives ?? 0) > 0 && (
+                                            <tr className="border-b border-gray-50">
+                                                <td className="py-2">Incentive</td>
+                                                <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.incentives)}</td>
+                                            </tr>
+                                        )}
+                                        {(slip.earnings.otherAllowances ?? 0) > 0 && (
+                                            <tr className="border-b border-gray-50">
+                                                <td className="py-2">Other Allowances</td>
+                                                <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.otherAllowances)}</td>
+                                            </tr>
+                                        )}
+                                        {(slip.earnings.overtimePay ?? 0) > 0 && (
+                                            <tr className="border-b border-gray-50">
+                                                <td className="py-2">Overtime Pay</td>
+                                                <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.earnings.overtimePay)}</td>
                                             </tr>
                                         )}
                                         <tr className="bg-gray-50 font-bold text-gray-900">
@@ -224,25 +250,31 @@ export default async function PayslipDetailPage({
                                 </h4>
                                 <table className="w-full text-xs text-gray-600">
                                     <tbody>
-                                        <tr className="border-b border-gray-50">
-                                            <td className="py-2">Provident Fund (PF)</td>
-                                            <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.deductions.pf || 0)}</td>
-                                        </tr>
-                                        <tr className="border-b border-gray-50">
-                                            <td className="py-2">Income Tax (TDS)</td>
-                                            <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.deductions.tax || 0)}</td>
-                                        </tr>
-                                        <tr className="border-b border-gray-50">
-                                            <td className="py-2">Professional Tax</td>
-                                            <td className="py-2 text-right font-medium text-gray-900">₹200</td>
-                                        </tr>
-                                        {slip.deductions.leaveDeduction > 0 && (
+                                        {(slip.deductions.pf ?? 0) > 0 && (
+                                            <tr className="border-b border-gray-50">
+                                                <td className="py-2">Provident Fund (PF)</td>
+                                                <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.deductions.pf)}</td>
+                                            </tr>
+                                        )}
+                                        {(slip.deductions.tax ?? 0) > 0 && (
+                                            <tr className="border-b border-gray-50">
+                                                <td className="py-2">Income Tax (TDS)</td>
+                                                <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.deductions.tax)}</td>
+                                            </tr>
+                                        )}
+                                        {(slip.deductions.professionalTax ?? 0) > 0 && (
+                                            <tr className="border-b border-gray-50">
+                                                <td className="py-2">Professional Tax</td>
+                                                <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.deductions.professionalTax)}</td>
+                                            </tr>
+                                        )}
+                                        {(slip.deductions.leaveDeduction ?? 0) > 0 && (
                                             <tr className="border-b border-gray-50">
                                                 <td className="py-2">Leave Deduction</td>
                                                 <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.deductions.leaveDeduction)}</td>
                                             </tr>
                                         )}
-                                        {slip.deductions.undertimeDeduction > 0 && (
+                                        {(slip.deductions.undertimeDeduction ?? 0) > 0 && (
                                             <tr className="border-b border-gray-50">
                                                 <td className="py-2">Undertime Deduction</td>
                                                 <td className="py-2 text-right font-medium text-gray-900">₹{fmt(slip.deductions.undertimeDeduction)}</td>
@@ -250,7 +282,7 @@ export default async function PayslipDetailPage({
                                         )}
                                         <tr className="bg-gray-50 font-bold text-gray-900">
                                             <td className="p-2">Total Deductions</td>
-                                            <td className="p-2 text-right">₹{fmt(slip.deductions.total + 200)}</td>
+                                            <td className="p-2 text-right">₹{fmt(slip.deductions.total)}</td>
                                         </tr>
                                     </tbody>
                                 </table>

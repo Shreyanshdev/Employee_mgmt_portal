@@ -6,7 +6,7 @@ import { auditRepository } from "@/repositories/audit.repository";
 import { notificationRepository } from "@/repositories/notification.repository";
 import { emailService } from "@/services/email";
 import mongoose, { Types } from "mongoose";
-import { format, startOfMonth, getDaysInMonth } from "date-fns";
+import { format, getDaysInMonth } from "date-fns";
 
 export class PayrollService {
   [x: string]: any;
@@ -18,25 +18,36 @@ export class PayrollService {
   }
 
   /**
-   * Generates or refreshes draft payroll structures for all active corporate workers.
+   * Generates or refreshes payroll for all active employees for the given period.
+   * RELEASED slips are immutable and excluded from processing — once released, the
+   * record is final and locked.
    */
   async generateMonthlyPayroll(adminUserId: string, month: number, year: number) {
     const companySettings = await companyRepository.get();
     if (!companySettings) {
-      throw new Error("Company configuration parameters must be defined before running payroll engines.");
+      throw new Error("Company configuration must be defined before running the payroll engine.");
     }
 
     const activeEmployees = await employeeRepository.findActiveEmployees();
     if (activeEmployees.length === 0) {
-      throw new Error("No active employee workforce files located for processing.");
+      throw new Error("No active employees found for payroll processing.");
     }
 
     const processedRecords = [];
+    let skippedReleased = 0;
 
     for (const employee of activeEmployees) {
-      // Determine the effective attendance window start for this employee.
-      // First month: start from joiningDate; subsequent months: start from month start.
-      const monthStart = startOfMonth(new Date(year, month - 1));
+      // ── IMMUTABILITY GUARD ──────────────────────────────────────────────
+      // Released payroll for this period is final. Skip without touching it.
+      const existing = await payrollRepository.findByEmployeeAndPeriod(
+        employee._id.toString(), month, year
+      );
+      if (existing && existing.status === "RELEASED") {
+        skippedReleased += 1;
+        continue;
+      }
+
+      // ── ATTENDANCE WINDOW ──────────────────────────────────────────────
       const joiningDate = employee.joiningDate ? new Date(employee.joiningDate) : null;
       const isFirstMonth =
         joiningDate &&
@@ -44,66 +55,79 @@ export class PayrollService {
         joiningDate.getMonth() === month - 1;
       const effectiveStartDate = isFirstMonth ? joiningDate : undefined;
 
-      // 1. Fetch monthly attendance telemetry statistics
       const summaryAggregation = await attendanceRepository.getMonthlySummary(
-        employee._id.toString(),
-        month,
-        year,
-        effectiveStartDate
+        employee._id.toString(), month, year, effectiveStartDate
       );
-
       const attendanceSummary = summaryAggregation[0] || {
-        presentDays: 0,
-        absentDays: 0,
-        leaveDays: 0,
-        halfDays: 0,
-        holidays: 0,
-        totalOvertimeHours: 0,
-        totalUndertimeHours: 0,
-        totalWorkHours: 0,
+        presentDays: 0, absentDays: 0, leaveDays: 0, halfDays: 0, holidays: 0,
+        totalOvertimeHours: 0, totalUndertimeHours: 0, totalWorkHours: 0,
       };
 
-      // 2. Financial Core Calculations — pro-rate for first month
+      // ── EARNING COMPONENTS (admin enters these on Employee record) ─────
+      // The admin enters Basic + each component. Gross = SUM of all components.
       const fullMonthDays = getDaysInMonth(new Date(year, month - 1));
-      const baseGross = employee.grossSalary || 0;
+      const workingDays = companySettings.defaultWorkingDays ?? 26;
+      const proRateFactor = isFirstMonth && joiningDate
+        ? (fullMonthDays - joiningDate.getDate() + 1) / fullMonthDays
+        : 1;
+      const r2 = (n: number) => parseFloat(n.toFixed(2));
 
-      // If joining mid-month, pro-rate the base gross proportionally
-      const proRatedGross = isFirstMonth && joiningDate
-        ? parseFloat((baseGross * ((fullMonthDays - joiningDate.getDate() + 1) / fullMonthDays)).toFixed(2))
-        : baseGross;
+      const basic = (employee.basicSalary ?? 0) * proRateFactor;
 
-      const dailyRate = proRatedGross / (isFirstMonth && joiningDate
-        ? (fullMonthDays - joiningDate.getDate() + 1)
-        : 30);
-      const hourlyRate = dailyRate / (companySettings.workingHoursPolicy?.totalDailyHours || 9);
+      // Respect global toggles for HRA, PF, PT, OT
+      const hraOn = (companySettings.hraEnabled ?? true) && (employee.hraEnabled ?? false);
+      const hra = hraOn ? (employee.hraAmount ?? 0) * proRateFactor : 0;
 
-      // HRA earnings
-      const hraAmount = (employee.hraEnabled && employee.hraAmount) ? employee.hraAmount : 0;
-      const proRatedHra = isFirstMonth && joiningDate
-        ? parseFloat((hraAmount * ((fullMonthDays - joiningDate.getDate() + 1) / fullMonthDays)).toFixed(2))
-        : hraAmount;
+      const specialAllowance = (employee.specialAllowance ?? 0) * proRateFactor;
+      const performancePay = (employee.performancePay ?? 0) * proRateFactor;
+      const bonus = (employee.bonus ?? 0) * proRateFactor;
+      const incentive = (employee.incentive ?? 0) * proRateFactor;
+      const otherAllowances = (employee.otherAllowances ?? 0) * proRateFactor;
 
-      // Overtime Earnings computation
+      // Overtime — only if globally enabled
+      const otOn = companySettings.overtimeEnabled ?? true;
       const multiplier = employee.overtimeMultiplier || companySettings.overtimeMultiplier || 1.5;
-      const overtimePay = parseFloat((attendanceSummary.totalOvertimeHours * hourlyRate * multiplier).toFixed(2));
+      const dailyRate = (basic + hra + specialAllowance) / workingDays;
+      const hourlyRate = dailyRate / (companySettings.workingHoursPolicy?.totalDailyHours || 9);
+      const overtimePay = otOn
+        ? r2(attendanceSummary.totalOvertimeHours * hourlyRate * multiplier)
+        : 0;
 
-      // Leave deduction: only days exceeding the free monthly allowance are deducted.
-      // HOLIDAY days are fully paid — not deducted.
+      // ── GROSS = SUM OF ALL EARNINGS ────────────────────────────────────
+      const gross = r2(
+        basic + hra + specialAllowance + performancePay +
+        bonus + incentive + otherAllowances + overtimePay
+      );
+
+      // ── DEDUCTIONS ─────────────────────────────────────────────────────
+      // PF computed on basic (statutory rule), only if globally + per-employee enabled.
+      const pfOn = (companySettings.pfEnabled ?? true) && (employee.pfEnabled ?? true);
+      const pfDeduction = pfOn ? r2(basic * ((companySettings.pfPercentage ?? 12) / 100)) : 0;
+
+      // Professional tax — fixed amount, only if globally enabled.
+      const ptOn = companySettings.professionalTaxEnabled ?? true;
+      const professionalTax = ptOn ? (companySettings.professionalTaxAmount ?? 0) : 0;
+
+      // Income tax — % of gross.
+      const taxDeduction = r2(gross * ((companySettings.taxPercentage ?? 0) / 100));
+
+      // Leave & undertime deductions (chargeable leaves only).
       const freeLeavesAllowed = companySettings.maxLeavesPerMonth ?? 2;
       const chargeableLeaveDays = Math.max(0, (attendanceSummary.leaveDays || 0) - freeLeavesAllowed);
-      const leaveDeduction = parseFloat(((attendanceSummary.absentDays + chargeableLeaveDays) * dailyRate).toFixed(2));
-      const undertimeDeduction = parseFloat((attendanceSummary.totalUndertimeHours * hourlyRate).toFixed(2));
+      const leaveDeduction = r2(
+        (attendanceSummary.absentDays +
+          chargeableLeaveDays +
+          (attendanceSummary.halfDays || 0) * 0.5) *
+          dailyRate
+      );
+      const undertimeDeduction = r2(attendanceSummary.totalUndertimeHours * hourlyRate);
 
-      // Total Gross Accumulation (base + HRA + overtime)
-      const grossEarned = parseFloat((proRatedGross + proRatedHra + overtimePay).toFixed(2));
+      const totalDeductions = r2(
+        pfDeduction + professionalTax + taxDeduction +
+        leaveDeduction + undertimeDeduction
+      );
 
-      // Statutory Retention Deductions
-      const pfDeduction = parseFloat((grossEarned * (companySettings.pfPercentage / 100)).toFixed(2));
-      const taxDeduction = parseFloat((grossEarned * (companySettings.taxPercentage / 100)).toFixed(2));
-      const totalDeductions = parseFloat((leaveDeduction + undertimeDeduction + pfDeduction + taxDeduction).toFixed(2));
-
-      // Final Net Remuneration Settlement
-      const netSalary = parseFloat((grossEarned - totalDeductions).toFixed(2));
+      const netSalary = Math.max(0, r2(gross - totalDeductions));
 
       const payrollData = {
         employeeId: employee._id as mongoose.Types.ObjectId,
@@ -111,25 +135,30 @@ export class PayrollService {
         year,
         status: "GENERATED" as const,
         earnings: {
-          grossSalary: proRatedGross,
-          hraAmount: proRatedHra,
+          basicSalary: r2(basic),
+          grossSalary: r2(basic),       // kept for backward compat
+          hraAmount: r2(hra),
+          specialAllowance: r2(specialAllowance),
+          performancePay: r2(performancePay),
+          bonus: r2(bonus),
+          incentives: r2(incentive),
+          otherAllowances: r2(otherAllowances),
           overtimePay,
-          bonus: 0,
-          incentives: 0,
           adjustments: 0,
-          total: grossEarned,
+          total: gross,
         },
         deductions: {
           undertimeDeduction,
           leaveDeduction,
           tax: taxDeduction,
           pf: pfDeduction,
+          professionalTax,
           otherDeductions: 0,
           total: totalDeductions,
         },
-        netSalary: netSalary < 0 ? 0 : netSalary,
+        netSalary,
         attendanceSummary: {
-          totalWorkingDays: 26,
+          totalWorkingDays: workingDays,
           presentDays: attendanceSummary.presentDays,
           absentDays: attendanceSummary.absentDays,
           leaveDays: attendanceSummary.leaveDays,
@@ -143,12 +172,8 @@ export class PayrollService {
         generatedBy: new Types.ObjectId(adminUserId) as any,
       };
 
-      // Persist or overwrite tracking record instance maps
       const record = await payrollRepository.upsert(
-        employee._id.toString(),
-        month,
-        year,
-        payrollData
+        employee._id.toString(), month, year, payrollData
       );
       processedRecords.push(record);
     }
@@ -156,10 +181,10 @@ export class PayrollService {
     await auditRepository.log(
       adminUserId,
       "SALARY_GENERATED",
-      `Batch payroll engine execution completed for period ${this.getMonthName(month)} ${year}. Records compiled: ${processedRecords.length}`
+      `Payroll engine ran for ${this.getMonthName(month)} ${year}. Processed: ${processedRecords.length}, locked (already released): ${skippedReleased}.`
     );
 
-    return { processedCount: processedRecords.length };
+    return { processedCount: processedRecords.length, skippedReleased };
   }
 
   /**

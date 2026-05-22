@@ -14,10 +14,12 @@ import {
     ChevronRight,
     LogOut,
     CalendarOff,
+    Calendar,
     X,
     AlertTriangle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { apiFetch } from "@/lib/api-fetch";
 
 interface SidebarProps {
     role: "ADMIN" | "EMPLOYEE";
@@ -60,7 +62,7 @@ export function Sidebar({ role, mobileOpen = false, onMobileClose, onCollapseCha
     const handleLogout = async () => {
         setIsTerminating(true);
         try {
-            const res = await fetch("/api/auth/logout", { method: "POST" });
+            const res = await apiFetch("/api/auth/logout", { method: "POST" });
             if (res.ok) {
                 setLogoutModal(false);
                 router.push("/login");
@@ -77,6 +79,7 @@ export function Sidebar({ role, mobileOpen = false, onMobileClose, onCollapseCha
         { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
         { href: "/admin/employees", label: "Workforce", icon: Users },
         { href: "/admin/attendance", label: "Attendance", icon: CalendarCheck },
+        { href: "/admin/calendar", label: "Working Calendar", icon: Calendar },
         { href: "/admin/leaves", label: "Leave Requests", icon: CalendarOff },
         { href: "/admin/payroll", label: "Payroll Control", icon: CreditCard },
         { href: "/admin/settings", label: "System Settings", icon: Settings },

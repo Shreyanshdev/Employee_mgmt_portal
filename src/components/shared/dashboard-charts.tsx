@@ -64,8 +64,8 @@ export function DashboardCharts({ attendanceData, monthlyNetOutlay }: ChartsProp
           <p className="text-xs text-gray-400 font-normal mb-4">Visual ratio breakdown of today's active labor presence.</p>
         </div>
 
-        <div className="h-56 w-full flex items-center justify-center relative min-h-[224px] min-w-0">
-          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+        <div className="w-full flex items-center justify-center relative min-w-0" style={{ height: 224 }}>
+          <ResponsiveContainer width="100%" height={224} minWidth={0}>
             <PieChart>
               <Pie
                 data={pieData.filter(d => d.value > 0)}
@@ -114,8 +114,8 @@ export function DashboardCharts({ attendanceData, monthlyNetOutlay }: ChartsProp
           <p className="text-xs text-gray-400 font-normal mb-4">Historical comparison view of net monthly settlement cycles.</p>
         </div>
 
-        <div className="h-56 w-full mt-2 min-h-[224px] min-w-0">
-          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+        <div className="w-full mt-2 min-w-0" style={{ height: 224 }}>
+          <ResponsiveContainer width="100%" height={224} minWidth={0}>
             <BarChart data={trendData} margin={{ top: 10, right: 5, left: -15, bottom: 0 }}>
               <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#f3f4f6" />
               <XAxis 

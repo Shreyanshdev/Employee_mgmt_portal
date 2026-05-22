@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { CalendarOff, Plus, X, CheckCircle2, AlertCircle, Clock } from "lucide-react";
+import { apiFetch } from "@/lib/api-fetch";
 
 type LeaveType = "SICK" | "CASUAL" | "EARNED" | "UNPAID" | "OTHER";
 type LeaveStatus = "PENDING" | "APPROVED" | "REJECTED";
@@ -49,7 +50,7 @@ export default function EmployeeLeavesPage() {
   const fetchRequests = useCallback(async () => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/leave-requests");
+      const res = await apiFetch("/api/leave-requests");
       const payload = await res.json();
       if (res.ok) setRequests(payload.data || []);
     } catch {
@@ -68,7 +69,7 @@ export default function EmployeeLeavesPage() {
     setIsSubmitting(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/leave-requests", {
+      const res = await apiFetch("/api/leave-requests", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),

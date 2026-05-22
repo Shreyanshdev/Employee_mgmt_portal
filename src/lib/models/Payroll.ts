@@ -3,13 +3,17 @@ import mongoose, { Document, Schema, Types } from "mongoose";
 export type PayrollStatus = "DRAFT" | "GENERATED" | "APPROVED" | "RELEASED";
 
 export interface IEarnings {
-  grossSalary: number;
+  basicSalary: number;
+  grossSalary: number;       // kept for backward compat — mirrors basicSalary at storage time
   hraAmount: number;
-  overtimePay: number;
+  specialAllowance: number;
+  performancePay: number;
   bonus: number;
   incentives: number;
+  otherAllowances: number;
+  overtimePay: number;
   adjustments: number;
-  total: number;
+  total: number;             // sum of every earning above
 }
 
 export interface IDeductions {
@@ -17,6 +21,7 @@ export interface IDeductions {
   leaveDeduction: number;
   tax: number;
   pf: number;
+  professionalTax: number;
   otherDeductions: number;
   total: number;
 }
@@ -54,11 +59,15 @@ export interface IPayroll extends Document {
 }
 
 const EarningsSchema = new Schema<IEarnings>({
+  basicSalary: { type: Number, default: 0 },
   grossSalary: { type: Number, default: 0 },
   hraAmount: { type: Number, default: 0 },
-  overtimePay: { type: Number, default: 0 },
+  specialAllowance: { type: Number, default: 0 },
+  performancePay: { type: Number, default: 0 },
   bonus: { type: Number, default: 0 },
   incentives: { type: Number, default: 0 },
+  otherAllowances: { type: Number, default: 0 },
+  overtimePay: { type: Number, default: 0 },
   adjustments: { type: Number, default: 0 },
   total: { type: Number, default: 0 },
 }, { _id: false });
@@ -68,6 +77,7 @@ const DeductionsSchema = new Schema<IDeductions>({
   leaveDeduction: { type: Number, default: 0 },
   tax: { type: Number, default: 0 },
   pf: { type: Number, default: 0 },
+  professionalTax: { type: Number, default: 0 },
   otherDeductions: { type: Number, default: 0 },
   total: { type: Number, default: 0 },
 }, { _id: false });

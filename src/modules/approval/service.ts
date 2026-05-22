@@ -22,8 +22,12 @@ export class ApprovalService {
     allocationData: {
       department: string;
       designation: string;
+      employmentType?: string;
+      basicSalary?: number;
       grossSalary: number;
       joiningDate: Date;
+      panNumber?: string;
+      uanNumber?: string;
     }
   ) {
     const employee = await employeeRepository.findById(employeeProfileId);
@@ -52,9 +56,13 @@ export class ApprovalService {
         designation: allocationData.designation,
         officialDepartment: allocationData.department,
         officialDesignation: allocationData.designation,
+        employmentType: allocationData.employmentType || "FULL_TIME",
+        basicSalary: allocationData.basicSalary ?? allocationData.grossSalary,
         grossSalary: allocationData.grossSalary,
         joiningDate: allocationData.joiningDate,
         employmentStatus: "ACTIVE" as const,
+        ...(allocationData.panNumber ? { panNumber: allocationData.panNumber } : {}),
+        ...(allocationData.uanNumber ? { uanNumber: allocationData.uanNumber } : {}),
       };
 
       const updatedEmployee = await employeeRepository.update(employee._id.toString(), operationalPayload);

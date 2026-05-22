@@ -8,7 +8,7 @@ export class CompanyRepository {
   }
 
   async upsert(data: Partial<ICompany>) {
-    return Company.findOneAndUpdate({}, data, { upsert: true, new: true }).lean();
+    return Company.findOneAndUpdate({}, data, { upsert: true, returnDocument: "after" }).lean();
   }
 
   async update(data: UpdateQuery<ICompany>) {
@@ -29,7 +29,7 @@ export class CompanyRepository {
     return Company.findOneAndUpdate(
       {},
       { $pull: { holidays: { date: day } } },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
   }
 

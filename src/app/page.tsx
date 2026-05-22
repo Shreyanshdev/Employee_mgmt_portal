@@ -28,6 +28,7 @@ export default function Home() {
                 alt="HRFlow Logo"
                 width={20}
                 height={20}
+                style={{ width: 20, height: "auto" }}
                 className="object-contain"
                 priority
               />

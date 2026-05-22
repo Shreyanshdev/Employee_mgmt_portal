@@ -8,10 +8,10 @@ if (!ACCESS_SECRET || !REFRESH_SECRET) {
 }
 
 export interface JWTPayload {
+  [x: string]: string;
   userId: string;
   email: string;
   role: "ADMIN" | "EMPLOYEE";
-  status: "PENDING" | "ACTIVE" | "REJECTED" | "SUSPENDED";
 }
 
 export function signAccessToken(payload: JWTPayload): string {

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { CreditCard, ShieldCheck, Send, Cpu, DollarSign, Users, AlertCircle, CheckCircle2, ChevronDown, ListChecks, Eye } from "lucide-react";
+import { CreditCard, ShieldCheck, Send, Cpu, DollarSign, Users, AlertCircle, CheckCircle2, ChevronDown, ListChecks, Eye, Lock, Archive } from "lucide-react";
 import Link from "next/link";
+import { apiFetch } from "@/lib/api-fetch";
 
 interface PayrollRecord {
   _id: string;
@@ -60,7 +61,7 @@ export default function AdminPayrollPage() {
     setIsLoading(true);
     setActionMessage(null);
     try {
-      const res = await fetch(`/api/payroll?month=${selectedMonth}&year=${selectedYear}`);
+      const res = await apiFetch(`/api/payroll?month=${selectedMonth}&year=${selectedYear}`);
       const payload = await res.json();
       if (res.ok) {
         setPayrollRecords(payload.data || []);
@@ -82,7 +83,7 @@ export default function AdminPayrollPage() {
     setIsProcessing(true);
     setActionMessage(null);
     try {
-      const res = await fetch("/api/payroll", {
+      const res = await apiFetch("/api/payroll", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ month: selectedMonth, year: selectedYear }),
@@ -110,7 +111,7 @@ export default function AdminPayrollPage() {
     try {
       await Promise.all(
         targets.map(r =>
-          fetch("/api/payroll/actions", {
+          apiFetch("/api/payroll/actions", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ payrollId: r._id, action }),
@@ -132,7 +133,7 @@ export default function AdminPayrollPage() {
   const handleWorkflowTransition = async (id: string, action: "APPROVE" | "RELEASE") => {
     setIsProcessing(true);
     try {
-      const res = await fetch("/api/payroll/actions", {
+      const res = await apiFetch("/api/payroll/actions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ payrollId: id, action }),
@@ -162,8 +163,12 @@ export default function AdminPayrollPage() {
     { GENERATED: 0, APPROVED: 0, RELEASED: 0 } as Record<string, number>
   );
 
+  // Split: active (still mutable) vs finalized (locked, immutable)
+  const activeRecords = payrollRecords.filter(r => r.status !== "RELEASED");
+  const finalizedRecords = payrollRecords.filter(r => r.status === "RELEASED");
+
   // Generate is blocked when every record for the period is already RELEASED
-  const allReleased = payrollRecords.length > 0 && payrollRecords.every(r => r.status === "RELEASED");
+  const allReleased = payrollRecords.length > 0 && activeRecords.length === 0;
 
   // Indian Currency Layout Standard Formatting Strategy (₹ Core Locale Formatting)
   const formatIndianCurrency = (val: number) => 
@@ -323,100 +328,157 @@ export default function AdminPayrollPage() {
         </div>
       </div>
 
-      {/* ================= PRIMARY PAYROLL LEDGER MATRIX ================= */}
-      <div className="rounded-2xl border border-gray-200/70 bg-white overflow-hidden shadow-[0_12px_30px_rgba(0,0,0,0.02)] relative z-10">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-gray-500">
-            <thead className="bg-gray-50/80 text-xs font-semibold uppercase tracking-wider text-gray-500 border-b border-gray-200/60">
-              <tr>
-                <th className="px-4 sm:px-6 py-4">Employee</th>
-                <th className="px-4 sm:px-6 py-4 hidden md:table-cell">Gross</th>
-                <th className="px-4 sm:px-6 py-4 hidden lg:table-cell">OT Pay</th>
-                <th className="px-4 sm:px-6 py-4 hidden md:table-cell">Deductions</th>
-                <th className="px-4 sm:px-6 py-4">Net Pay</th>
-                <th className="px-4 sm:px-6 py-4 hidden sm:table-cell">Status</th>
-                <th className="px-4 sm:px-6 py-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {isLoading ? (
+      {/* ================= ACTIVE PAYROLL (mutable) ================= */}
+      <section className="space-y-3">
+        <div className="flex items-center gap-2">
+          <Cpu className="h-4 w-4 text-gray-700 stroke-[2]" />
+          <h2 className="text-base font-semibold tracking-tight text-[#111111]">Active Payroll</h2>
+          <span className="text-xs text-gray-400">— pending verification & release</span>
+        </div>
+
+        <div className="rounded-2xl border border-gray-200/70 bg-white overflow-hidden shadow-[0_12px_30px_rgba(0,0,0,0.02)] relative z-10">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm text-gray-500">
+              <thead className="bg-gray-50/80 text-xs font-semibold uppercase tracking-wider text-gray-500 border-b border-gray-200/60">
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-xs text-gray-400 font-normal">
-                    Compiling calculation matrices from service core files...
-                  </td>
+                  <th className="px-4 sm:px-6 py-4">Employee</th>
+                  <th className="px-4 sm:px-6 py-4 hidden md:table-cell">Gross</th>
+                  <th className="px-4 sm:px-6 py-4 hidden lg:table-cell">OT Pay</th>
+                  <th className="px-4 sm:px-6 py-4 hidden md:table-cell">Deductions</th>
+                  <th className="px-4 sm:px-6 py-4">Net Pay</th>
+                  <th className="px-4 sm:px-6 py-4 hidden sm:table-cell">Status</th>
+                  <th className="px-4 sm:px-6 py-4 text-right">Actions</th>
                 </tr>
-              ) : payrollRecords.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-xs text-gray-400 font-normal">
-                    No payroll entries exist for this period. Click "Run Payroll Engine" above to generate.
-                  </td>
-                </tr>
-              ) : (
-                payrollRecords.map((rec) => (
-                  <tr key={rec._id} className="hover:bg-gray-50/30 transition-colors duration-150">
-                    <td className="px-4 sm:px-6 py-4 font-medium text-[#111111]">
-                      <div className="flex flex-col">
-                        <span className="font-medium text-sm">{rec.employeeId?.fullName}</span>
-                        <span className="text-xs text-gray-400 font-normal mt-0.5 font-mono tracking-wide">{rec.employeeId?.employeeId || "No ID"}</span>
-                        <span className="text-xs text-gray-500 mt-0.5 sm:hidden">
-                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium border ${
-                            rec.status === "RELEASED" ? "bg-emerald-50 text-emerald-700 border-emerald-100" :
-                            rec.status === "APPROVED" ? "bg-amber-50 text-amber-700 border-amber-100" :
-                            "bg-gray-100 text-gray-800 border-gray-200/50"
-                          }`}>{rec.status}</span>
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-4 sm:px-6 py-4 text-xs font-medium text-gray-600 hidden md:table-cell">{formatIndianCurrency(rec.earnings.grossSalary)}</td>
-                    <td className="px-4 sm:px-6 py-4 text-xs font-medium text-emerald-600 hidden lg:table-cell">+{formatIndianCurrency(rec.earnings.overtimePay)}</td>
-                    <td className="px-4 sm:px-6 py-4 text-xs font-medium text-rose-600 hidden md:table-cell">-{formatIndianCurrency(rec.deductions.total)}</td>
-                    <td className="px-4 sm:px-6 py-4 text-sm font-semibold text-gray-900">{formatIndianCurrency(rec.netSalary)}</td>
-                    <td className="px-4 sm:px-6 py-4 hidden sm:table-cell">
-                      <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium border ${
-                        rec.status === "RELEASED" ? "bg-emerald-50 text-emerald-700 border-emerald-100" :
-                        rec.status === "APPROVED" ? "bg-amber-50 text-amber-700 border-amber-100" :
-                        "bg-gray-100 text-gray-800 border-gray-200/50"
-                      }`}>
-                        {rec.status}
-                      </span>
-                    </td>
-                    <td className="px-4 sm:px-6 py-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        {rec.status === "GENERATED" && (
-                          <button
-                            onClick={() => handleWorkflowTransition(rec._id, "APPROVE")}
-                            disabled={isProcessing}
-                            className="inline-flex items-center justify-center gap-1 rounded-full bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-700 px-3 sm:px-4 py-1.5 hover:bg-amber-100 shadow-xs transition-all cursor-pointer"
-                          >
-                            <ShieldCheck className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Approve</span>
-                          </button>
-                        )}
-                        {rec.status === "APPROVED" && (
-                          <button
-                            onClick={() => handleWorkflowTransition(rec._id, "RELEASE")}
-                            disabled={isProcessing}
-                            className="inline-flex items-center justify-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-700 px-3 sm:px-4 py-1.5 hover:bg-emerald-100 shadow-xs transition-all cursor-pointer"
-                          >
-                            <Send className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Release</span>
-                          </button>
-                        )}
-                        {rec.status === "RELEASED" && (
-                          <Link
-                            href={`/admin/payroll/${rec._id}`}
-                            className="inline-flex items-center justify-center gap-1 rounded-full bg-gray-100 border border-gray-200 text-xs font-semibold text-gray-700 px-3 sm:px-4 py-1.5 hover:bg-gray-200 shadow-xs transition-all"
-                          >
-                            <Eye className="h-3.5 w-3.5" /> <span className="hidden sm:inline">View Slip</span>
-                          </Link>
-                        )}
-                      </div>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {isLoading ? (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-12 text-center text-xs text-gray-400">Loading...</td>
+                  </tr>
+                ) : activeRecords.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-12 text-center text-xs text-gray-400">
+                      {payrollRecords.length === 0
+                        ? 'No payroll entries for this period. Click "Run Payroll Engine" above to generate.'
+                        : "All payroll for this period has been released — see Finalized section below."}
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  activeRecords.map((rec) => (
+                    <tr key={rec._id} className="hover:bg-gray-50/30 transition-colors duration-150">
+                      <td className="px-4 sm:px-6 py-4 font-medium text-[#111111]">
+                        <div className="flex flex-col">
+                          <span className="font-medium text-sm">{rec.employeeId?.fullName}</span>
+                          <span className="text-xs text-gray-400 font-normal mt-0.5 font-mono tracking-wide">{rec.employeeId?.employeeId || "No ID"}</span>
+                          <span className="text-xs text-gray-500 mt-0.5 sm:hidden">
+                            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium border ${
+                              rec.status === "APPROVED" ? "bg-amber-50 text-amber-700 border-amber-100" :
+                              "bg-gray-100 text-gray-800 border-gray-200/50"
+                            }`}>{rec.status}</span>
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-4 sm:px-6 py-4 text-xs font-medium text-gray-600 hidden md:table-cell">{formatIndianCurrency(rec.earnings.total)}</td>
+                      <td className="px-4 sm:px-6 py-4 text-xs font-medium text-emerald-600 hidden lg:table-cell">+{formatIndianCurrency(rec.earnings.overtimePay)}</td>
+                      <td className="px-4 sm:px-6 py-4 text-xs font-medium text-rose-600 hidden md:table-cell">-{formatIndianCurrency(rec.deductions.total)}</td>
+                      <td className="px-4 sm:px-6 py-4 text-sm font-semibold text-gray-900">{formatIndianCurrency(rec.netSalary)}</td>
+                      <td className="px-4 sm:px-6 py-4 hidden sm:table-cell">
+                        <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium border ${
+                          rec.status === "APPROVED" ? "bg-amber-50 text-amber-700 border-amber-100" :
+                          "bg-gray-100 text-gray-800 border-gray-200/50"
+                        }`}>
+                          {rec.status}
+                        </span>
+                      </td>
+                      <td className="px-4 sm:px-6 py-4 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <Link
+                            href={`/admin/payroll/${rec._id}`}
+                            className="inline-flex items-center justify-center gap-1 rounded-full bg-gray-50 border border-gray-200 text-xs font-semibold text-gray-700 px-3 py-1.5 hover:bg-gray-100 shadow-xs transition-all"
+                            title="Audit slip before approving or releasing"
+                          >
+                            <Eye className="h-3.5 w-3.5" /> <span className="hidden md:inline">View</span>
+                          </Link>
+                          {rec.status === "GENERATED" && (
+                            <button
+                              onClick={() => handleWorkflowTransition(rec._id, "APPROVE")}
+                              disabled={isProcessing}
+                              className="inline-flex items-center justify-center gap-1 rounded-full bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-700 px-3 sm:px-4 py-1.5 hover:bg-amber-100 shadow-xs transition-all cursor-pointer"
+                            >
+                              <ShieldCheck className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Approve</span>
+                            </button>
+                          )}
+                          {rec.status === "APPROVED" && (
+                            <button
+                              onClick={() => handleWorkflowTransition(rec._id, "RELEASE")}
+                              disabled={isProcessing}
+                              className="inline-flex items-center justify-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-700 px-3 sm:px-4 py-1.5 hover:bg-emerald-100 shadow-xs transition-all cursor-pointer"
+                            >
+                              <Send className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Release</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      </section>
+
+      {/* ================= FINALIZED PAYROLL (locked, immutable) ================= */}
+      {finalizedRecords.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Archive className="h-4 w-4 text-emerald-700 stroke-[2]" />
+            <h2 className="text-base font-semibold tracking-tight text-[#111111]">Finalized Payroll</h2>
+            <span className="inline-flex items-center gap-1 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200/60 rounded-full px-2.5 py-0.5">
+              <Lock className="h-3 w-3" /> Locked — excluded from re-runs
+            </span>
+          </div>
+
+          <div className="rounded-2xl border border-emerald-200/60 bg-emerald-50/20 overflow-hidden shadow-[0_12px_30px_rgba(0,0,0,0.02)] relative z-10">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm text-gray-500">
+                <thead className="bg-emerald-50/40 text-xs font-semibold uppercase tracking-wider text-emerald-900/80 border-b border-emerald-200/40">
+                  <tr>
+                    <th className="px-4 sm:px-6 py-4">Employee</th>
+                    <th className="px-4 sm:px-6 py-4 hidden md:table-cell">Gross</th>
+                    <th className="px-4 sm:px-6 py-4 hidden md:table-cell">Deductions</th>
+                    <th className="px-4 sm:px-6 py-4">Net Paid</th>
+                    <th className="px-4 sm:px-6 py-4 text-right">Slip</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-emerald-100/60">
+                  {finalizedRecords.map(rec => (
+                    <tr key={rec._id} className="hover:bg-white/60 transition-colors duration-150">
+                      <td className="px-4 sm:px-6 py-4 font-medium text-[#111111]">
+                        <div className="flex flex-col">
+                          <span className="font-medium text-sm">{rec.employeeId?.fullName}</span>
+                          <span className="text-xs text-gray-400 font-normal mt-0.5 font-mono tracking-wide">{rec.employeeId?.employeeId || "No ID"}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 sm:px-6 py-4 text-xs font-medium text-gray-600 hidden md:table-cell">{formatIndianCurrency(rec.earnings.total)}</td>
+                      <td className="px-4 sm:px-6 py-4 text-xs font-medium text-rose-600 hidden md:table-cell">-{formatIndianCurrency(rec.deductions.total)}</td>
+                      <td className="px-4 sm:px-6 py-4 text-sm font-semibold text-emerald-700">{formatIndianCurrency(rec.netSalary)}</td>
+                      <td className="px-4 sm:px-6 py-4 text-right">
+                        <Link
+                          href={`/admin/payroll/${rec._id}`}
+                          className="inline-flex items-center justify-center gap-1 rounded-full bg-white border border-gray-200 text-xs font-semibold text-gray-700 px-3 sm:px-4 py-1.5 hover:bg-gray-50 shadow-xs transition-all"
+                        >
+                          <Eye className="h-3.5 w-3.5" /> <span className="hidden sm:inline">View Slip</span>
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

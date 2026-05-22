@@ -24,11 +24,11 @@ export class EmployeeRepository {
   }
 
   async update(id: string, data: UpdateQuery<IEmployee>) {
-    return Employee.findByIdAndUpdate(id, data, { new: true, runValidators: true }).lean();
+    return Employee.findByIdAndUpdate(id, data, { returnDocument: "after", runValidators: true }).lean();
   }
 
   async updateByUserId(userId: string, data: UpdateQuery<IEmployee>) {
-    return Employee.findOneAndUpdate({ userId: new Types.ObjectId(userId) }, data, { new: true }).lean();
+    return Employee.findOneAndUpdate({ userId: new Types.ObjectId(userId) }, data, { returnDocument: "after" }).lean();
   }
 
   async findAll(filter: QueryFilter<IEmployee> = {}, options?: { skip?: number; limit?: number; sort?: Record<string, 1 | -1> }) {
